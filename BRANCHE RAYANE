@@ -1,0 +1,42 @@
+# NOM_DU_PROJET – Branche `rayane`
+
+**Auteur :** Rayane
+**Équipe :** Rayane, Alice, Eliott
+**Rôle :** Formats et adaptateurs
+
+## 1. Objectif de ma partie
+Définir le format JSON F1 de l'équipe, plus compact que le format natif FN
+et capable de stocker aussi la solution d'un labyrinthe. Fournir les
+convertisseurs entre FN et F1 pour que les autres parties travaillent
+sur mon format.
+
+## 2. Ce que je vais développer
+- Spécification du format F1 (fichier `FORMAT_F1.md`)
+- Choix de l'encodage mémoire d'un labyrinthe (structure commune à l'équipe)
+- `fn2f1` : convertit un fichier FN.json en F1.json
+- `f12fn` : convertit un fichier F1.json en FN.json
+- Bibliothèque de lecture/écriture F1 réutilisable par Alice et Eliott
+
+## 3. Entrées et sorties
+- `./fn2f1 entree_FN.json sortie_F1.json`
+- `./f12fn entree_F1.json sortie_FN.json`
+
+## 4. Algorithmes et choix techniques
+- Format F1 pensé pour la compacité (par exemple encodage des passages
+  en bits plutôt qu'en listes d'arêtes), à comparer à FN
+- Langage : C
+- Bibliothèque JSON : à choisir
+
+## 5. Dépendances avec les autres branches
+- Je fournis : un exemple de F1.json et la bibliothèque F1 dès que possible
+- J'attends : rien d'essentiel, c'est ma branche qui sert de base
+- Fixtures : j'écris à la main quelques F1.json de petite taille pour Alice et Eliott
+
+## 6. Critères de qualité visés
+- Taille de F1.json comparée à FN.json pour des labyrinthes de taille croissante
+- Conversions sans perte (aller-retour FN → F1 → FN identique)
+- Tests sur des labyrinthes petits et grands
+
+## 7. Planning
+- Avant le 25/12 : format F1 figé, adaptateurs fonctionnels, slide d'architecture (PDF)
+- Avant le 08/01 : version finale, tests, mesures de compacité pour le rapport
