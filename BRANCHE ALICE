@@ -1,0 +1,44 @@
+# NOM_DU_PROJET – Branche `alice`
+
+**Auteur :** Alice
+**Équipe :** Rayane, Alice, Eliott
+**Rôle :** Génération de labyrinthes
+
+## 1. Objectif de ma partie
+Générer des labyrinthes parfaits (connexes et sans cycle) au format F1,
+avec plusieurs techniques, et afficher des métriques utiles sur chaque
+labyrinthe produit.
+
+## 2. Ce que je vais développer
+- Programme `generateur` : produit un labyrinthe de taille W×H en F1.json
+- Plusieurs algorithmes de génération (par exemple Kruskal, Prim,
+  division récursive, parcours en profondeur)
+- Affichage de métriques : temps de génération, nombre de passages
+  (W·H − 1 pour un labyrinthe parfait), nombre d'impasses, longueur
+  du chemin entrée → sortie
+
+## 3. Entrées et sorties
+- Entrée : largeur, hauteur, algorithme choisi, éventuellement une graine
+- Sortie : fichier F1.json et métriques affichées dans le terminal
+- `./generateur W H algo sortie_F1.json`
+
+## 4. Algorithmes et choix techniques
+- Modélisation du labyrinthe comme un graphe (cellules = sommets,
+  passages = arêtes)
+- Structure union-find pour Kruskal, tableau de cellules visitées pour
+  les parcours
+- Langage : C
+
+## 5. Dépendances avec les autres branches
+- J'attends de Rayane : la bibliothèque d'écriture F1
+- Je fournis à Eliott : des labyrinthes F1.json de tailles variées
+- Fixtures : sortie provisoire dans un format simple le temps que F1 soit prêt
+
+## 6. Critères de qualité visés
+- Vitesse de génération sur de grands labyrinthes
+- Mémoire utilisée par le programme
+- Vérification automatique que le labyrinthe est bien parfait
+
+## 7. Planning
+- Avant le 25/12 : au moins un générateur complet en F1, slide d'architecture (PDF)
+- Avant le 08/01 : autres algorithmes, mesures de performance pour le rapport
