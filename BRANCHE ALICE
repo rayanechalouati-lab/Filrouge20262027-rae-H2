@@ -42,3 +42,461 @@ labyrinthe produit.
 ## 7. Planning
 - Avant le 25/12 : au moins un générateur complet en F1, slide d'architecture (PDF)
 - Avant le 08/01 : autres algorithmes, mesures de performance pour le rapport
+
+
+# générateur complet en F1 #
+
+#!/usr/bin/env python3
+"""Générateur complet de labyrinthes au format F1 (branche Alice — AAP 2026-2027)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sys
+import time
+import tracemalloc
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+
+# Convention TD7 : masques binaires des murs fermés (N=1, E=2, S=4, W=8)
+NORTH, EAST, SOUTH, WEST = 1, 2, 4, 8
+ALL_WALLS = NORTH | EAST | SOUTH | WEST
+
+OPPOSITE = {
+    NORTH: SOUTH,
+    SOUTH: NORTH,
+    EAST: WEST,
+    WEST: EAST,
+}
+
+DELTA = {
+    NORTH: (-1, 0, NORTH),
+    SOUTH: (1, 0, SOUTH),
+    EAST: (0, 1, EAST),
+    WEST: (0, -1, WEST),
+}
+
+Coord = tuple[int, int]
+
+
+class MazeValidationError(ValueError):
+    """Erreur levée lorsqu'un labyrinthe ou ses paramètres sont invalides."""
+
+
+class UnionFind:
+    """Structure Union-Find (DSU) avec compression de chemin et union par rang."""
+
+    def __init__(self, size: int) -> None:
+        self.parent = list(range(size))
+        self.rank = [0] * size
+
+    def find(self, x: int) -> int:
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def union(self, a: int, b: int) -> bool:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.rank[ra] < self.rank[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        if self.rank[ra] == self.rank[rb]:
+            self.rank[ra] += 1
+        return True
+
+
+@dataclass
+class MazeF1:
+    """Représentation en mémoire d'un labyrinthe au format F1."""
+
+    width: int
+    height: int
+    walls: list[list[int]]
+    entry: Coord
+    exit: Coord
+    algorithm: str
+    seed: int | None
+    solution: list[Coord] | None = None
+
+    def to_dict(self, metrics: dict | None = None) -> dict:
+        payload: dict = {
+            "format": "F1",
+            "version": "1.0",
+            "encoding": "bitmask_NESW_1_2_4_8",
+            "width": self.width,
+            "height": self.height,
+            "entry": list(self.entry),
+            "exit": list(self.exit),
+            "algorithm": self.algorithm,
+            "seed": self.seed,
+            "walls": self.walls,
+        }
+        if self.solution is not None:
+            payload["solution"] = [list(coord) for coord in self.solution]
+        if metrics is not None:
+            payload["metrics"] = metrics
+        return payload
+
+    def save_json(self, path: str | Path, metrics: dict | None = None, compact: bool = False) -> None:
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        content = (
+            json.dumps(self.to_dict(metrics), separators=(",", ":"))
+            if compact
+            else json.dumps(self.to_dict(metrics), indent=2)
+        )
+        out_path.write_text(content, encoding="utf-8")
+
+
+def _remove_wall_between(
+    walls: list[list[int]], r1: int, c1: int, r2: int, c2: int, direction: int
+) -> None:
+    walls[r1][c1] &= ~direction
+    walls[r2][c2] &= ~OPPOSITE[direction]
+
+
+def generate_kruskal_f1(width: int, height: int, rng: random.Random) -> list[list[int]]:
+    """Génère un labyrinthe parfait par algorithme de Kruskal (Union-Find)."""
+    walls = [[ALL_WALLS for _ in range(width)] for _ in range(height)]
+    uf = UnionFind(width * height)
+
+    edges: list[tuple[int, int, int, int, int]] = []
+    for r in range(height):
+        for c in range(width):
+            if r + 1 < height:
+                edges.append((r, c, r + 1, c, SOUTH))
+            if c + 1 < width:
+                edges.append((r, c, r, c + 1, EAST))
+
+    rng.shuffle(edges)
+    openings = 0
+    target = width * height - 1
+
+    for r1, c1, r2, c2, direction in edges:
+        if uf.union(r1 * width + c1, r2 * width + c2):
+            _remove_wall_between(walls, r1, c1, r2, c2, direction)
+            openings += 1
+            if openings == target:
+                break
+    return walls
+
+
+def generate_prim_f1(width: int, height: int, rng: random.Random) -> list[list[int]]:
+    """Génère un labyrinthe parfait par variante randomisée de Prim."""
+    walls = [[ALL_WALLS for _ in range(width)] for _ in range(height)]
+    visited = [[False] * width for _ in range(height)]
+    frontier: list[tuple[int, int, int, int, int]] = []
+
+    def add_frontier(r: int, c: int) -> None:
+        for dr, dc, direction in DELTA.values():
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < height and 0 <= nc < width and not visited[nr][nc]:
+                frontier.append((r, c, nr, nc, direction))
+
+    visited[0][0] = True
+    add_frontier(0, 0)
+
+    while frontier:
+        idx = rng.randrange(len(frontier))
+        r1, c1, r2, c2, direction = frontier.pop(idx)
+        if not visited[r2][c2]:
+            _remove_wall_between(walls, r1, c1, r2, c2, direction)
+            visited[r2][c2] = True
+            add_frontier(r2, c2)
+
+    return walls
+
+
+def generate_dfs_f1(width: int, height: int, rng: random.Random) -> list[list[int]]:
+    """Génère un labyrinthe parfait par parcours en profondeur (DFS itératif)."""
+    walls = [[ALL_WALLS for _ in range(width)] for _ in range(height)]
+    visited = [[False] * width for _ in range(height)]
+    stack: list[Coord] = [(0, 0)]
+    visited[0][0] = True
+
+    while stack:
+        r, c = stack[-1]
+        neighbors: list[tuple[int, int, int]] = []
+        for dr, dc, direction in DELTA.values():
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < height and 0 <= nc < width and not visited[nr][nc]:
+                neighbors.append((nr, nc, direction))
+
+        if neighbors:
+            nr, nc, direction = rng.choice(neighbors)
+            _remove_wall_between(walls, r, c, nr, nc, direction)
+            visited[nr][nc] = True
+            stack.append((nr, nc))
+        else:
+            stack.pop()
+
+    return walls
+
+
+def generate_division_f1(width: int, height: int, rng: random.Random) -> list[list[int]]:
+    """Génère un labyrinthe par division récursive (peut ne pas être parfait)."""
+    walls = [[0 for _ in range(width)] for _ in range(height)]
+    for r in range(height):
+        walls[r][0] |= WEST
+        walls[r][width - 1] |= EAST
+    for c in range(width):
+        walls[0][c] |= NORTH
+        walls[height - 1][c] |= SOUTH
+
+    def add_vertical_wall(r: int, c: int) -> None:
+        walls[r][c] |= EAST
+        if c + 1 < width:
+            walls[r][c + 1] |= WEST
+
+    def remove_vertical_wall(r: int, c: int) -> None:
+        walls[r][c] &= ~EAST
+        if c + 1 < width:
+            walls[r][c + 1] &= ~WEST
+
+    def add_horizontal_wall(r: int, c: int) -> None:
+        walls[r][c] |= SOUTH
+        if r + 1 < height:
+            walls[r + 1][c] |= NORTH
+
+    def remove_horizontal_wall(r: int, c: int) -> None:
+        walls[r][c] &= ~SOUTH
+        if r + 1 < height:
+            walls[r + 1][c] &= ~NORTH
+
+    def divide(r0: int, c0: int, h: int, w: int) -> None:
+        if h <= 1 or w <= 1:
+            return
+        horizontal = h > w if h != w else rng.choice([True, False])
+        if horizontal:
+            wall_r = rng.randrange(r0, r0 + h - 1)
+            passage_c = rng.randrange(c0, c0 + w)
+            for c in range(c0, c0 + w):
+                add_horizontal_wall(wall_r, c)
+            remove_horizontal_wall(wall_r, passage_c)
+            divide(r0, c0, wall_r - r0 + 1, w)
+            divide(wall_r + 1, c0, r0 + h - (wall_r + 1), w)
+        else:
+            wall_c = rng.randrange(c0, c0 + w - 1)
+            passage_r = rng.randrange(r0, r0 + h)
+            for r in range(r0, r0 + h):
+                add_vertical_wall(r, wall_c)
+            remove_vertical_wall(passage_r, wall_c)
+            divide(r0, c0, h, wall_c - c0 + 1)
+            divide(r0, wall_c + 1, h, c0 + w - (wall_c + 1))
+
+    divide(0, 0, height, width)
+    return walls
+
+
+ALGORITHMS = {
+    "kruskal": generate_kruskal_f1,
+    "prim": generate_prim_f1,
+    "dfs": generate_dfs_f1,
+    "division": generate_division_f1,
+}
+
+
+def shortest_path_bfs(walls: list[list[int]], entry: Coord, exit_: Coord) -> list[Coord]:
+    """Calcule un plus court chemin entrée -> sortie par BFS."""
+    height = len(walls)
+    width = len(walls[0])
+    parent: dict[Coord, Coord | None] = {entry: None}
+    queue = deque([entry])
+
+    while queue:
+        r, c = queue.popleft()
+        if (r, c) == exit_:
+            path: list[Coord] = []
+            cur: Coord | None = exit_
+            while cur is not None:
+                path.append(cur)
+                cur = parent[cur]
+            path.reverse()
+            return path
+
+        for dr, dc, direction in DELTA.values():
+            if walls[r][c] & direction:
+                continue
+            nr, nc = r + dr, c + dc
+            nxt = (nr, nc)
+            if 0 <= nr < height and 0 <= nc < width and nxt not in parent:
+                parent[nxt] = (r, c)
+                queue.append(nxt)
+
+    return []
+
+
+def audit_maze_f1(maze: MazeF1, *, require_perfect: bool = False) -> dict[str, int | bool]:
+    """Vérifie symétrie des murs, connexité, cycles et perfection théorique."""
+    w, h = maze.width, maze.height
+    if w < 1 or h < 1:
+        raise MazeValidationError("Les dimensions doivent être >= 1.")
+    if len(maze.walls) != h or any(len(row) != w for row in maze.walls):
+        raise MazeValidationError("Dimensions de la matrice walls incohérentes.")
+
+    passages = 0
+    for r in range(h):
+        for c in range(w):
+            mask = maze.walls[r][c]
+            if not (0 <= mask <= ALL_WALLS):
+                raise MazeValidationError(f"Masque invalide en ({r}, {c}) : {mask}")
+            for dr, dc, direction in DELTA.values():
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < h and 0 <= nc < w:
+                    open_here = not (mask & direction)
+                    open_there = not (maze.walls[nr][nc] & OPPOSITE[direction])
+                    if open_here != open_there:
+                        raise MazeValidationError(
+                            f"Mur asymétrique entre ({r}, {c}) et ({nr}, {nc})."
+                        )
+                    if open_here and (r, c) < (nr, nc):
+                        passages += 1
+
+    path = shortest_path_bfs(maze.walls, maze.entry, maze.exit)
+    reachable_cells = 0
+    visited = [[False] * w for _ in range(h)]
+    q = deque([maze.entry])
+    visited[maze.entry[0]][maze.entry[1]] = True
+    while q:
+        r, c = q.popleft()
+        reachable_cells += 1
+        for dr, dc, direction in DELTA.values():
+            if maze.walls[r][c] & direction:
+                continue
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < h and 0 <= nc < w and not visited[nr][nc]:
+                visited[nr][nc] = True
+                q.append((nr, nc))
+
+    total_cells = w * h
+    is_connected = reachable_cells == total_cells
+    is_acyclic = passages == total_cells - 1
+    is_perfect = is_connected and is_acyclic
+
+    if require_perfect and not is_perfect:
+        raise MazeValidationError(
+            f"Labyrinthe non parfait (connexe={is_connected}, passages={passages}, attendu={total_cells - 1})."
+        )
+
+    return {
+        "passages": passages,
+        "expected_perfect_passages": total_cells - 1,
+        "reachable_cells": reachable_cells,
+        "is_connected": is_connected,
+        "is_acyclic": is_acyclic,
+        "is_perfect": is_perfect,
+        "shortest_path_length": max(0, len(path) - 1),
+    }
+
+
+def compute_metrics(
+    maze: MazeF1,
+    audit: dict[str, int | bool],
+    elapsed_s: float,
+    peak_bytes: int,
+) -> dict:
+    dead_ends = 0
+    for r in range(maze.height):
+        for c in range(maze.width):
+            open_dirs = 4 - bin(maze.walls[r][c]).count("1")
+            if open_dirs == 1 and (r, c) not in (maze.entry, maze.exit):
+                dead_ends += 1
+
+    return {
+        "generation_time_s": round(elapsed_s, 6),
+        "peak_memory_kb": round(peak_bytes / 1024, 2),
+        "passages": audit["passages"],
+        "expected_perfect_passages": audit["expected_perfect_passages"],
+        "dead_ends": dead_ends,
+        "is_connected": audit["is_connected"],
+        "is_acyclic": audit["is_acyclic"],
+        "is_perfect": audit["is_perfect"],
+        "shortest_path_length": audit["shortest_path_length"],
+    }
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Générateur de labyrinthes au format F1 (branche Alice)."
+    )
+    parser.add_argument("width", type=int, help="Largeur de la grille (>= 1)")
+    parser.add_argument("height", type=int, help="Hauteur de la grille (>= 1)")
+    parser.add_argument(
+        "algo",
+        choices=sorted(ALGORITHMS.keys()),
+        help="Algorithme de génération",
+    )
+    parser.add_argument("output", type=Path, help="Chemin du fichier F1.json de sortie")
+    parser.add_argument("--seed", type=int, default=None, help="Graine aléatoire optionnelle")
+    parser.add_argument(
+        "--with-solution",
+        action="store_true",
+        help="Inclut le plus court chemin BFS dans le JSON F1",
+    )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="Écrit un JSON compact sans indentation",
+    )
+    parser.add_argument(
+        "--strict-perfect",
+        action="store_true",
+        help="Lève une erreur si le labyrinthe généré n'est pas parfait",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.width < 1 or args.height < 1:
+        print("Erreur : width et height doivent être >= 1.", file=sys.stderr)
+        return 2
+
+    rng = random.Random(args.seed)
+    tracemalloc.start()
+    start_time = time.perf_counter()
+
+    walls = ALGORITHMS[args.algo](args.width, args.height, rng)
+
+    elapsed_s = time.perf_counter() - start_time
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    entry: Coord = (0, 0)
+    exit_: Coord = (args.height - 1, args.width - 1)
+    maze = MazeF1(
+        width=args.width,
+        height=args.height,
+        walls=walls,
+        entry=entry,
+        exit=exit_,
+        algorithm=args.algo,
+        seed=args.seed,
+    )
+
+    require_perfect = args.strict_perfect or args.algo != "division"
+    try:
+        audit = audit_maze_f1(maze, require_perfect=require_perfect)
+    except MazeValidationError as exc:
+        print(f"Erreur d'audit : {exc}", file=sys.stderr)
+        return 1
+
+    if args.with_solution:
+        maze.solution = shortest_path_bfs(walls, entry, exit_)
+
+    metrics = compute_metrics(maze, audit, elapsed_s, peak_bytes)
+    maze.save_json(args.output, metrics=metrics, compact=args.compact)
+
+    print(f"Fichier F1 généré : {args.output}")
+    print(json.dumps(metrics, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
