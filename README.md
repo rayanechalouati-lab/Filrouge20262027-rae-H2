@@ -1,57 +1,41 @@
-# template-filrouge
-Template minimal pour le fil rouge
-# NOM_DU_PROJET
+# NOM_DU_PROJET – Branche `eliott`
 
-Fil rouge AAP 2026-2027 : labyrinthes.
+**Auteur :** Eliott  
+**Équipe :** Rayane, Alice, Eliott  
+**Rôle :** Résolution et affichage
 
-## Équipe
-- Rayane : formats et adaptateurs (branche `rayane`)
-- Alice : génération de labyrinthes (branche `alice`)
-- Eliott : résolution et affichage (branche `eliott`)
+## 1. Objectif de ma partie
+Résoudre un labyrinthe donné au format F1, enregistrer la solution dans
+le fichier, puis produire une image PNG du labyrinthe avec son chemin
+solution.
 
-## Objectif du projet
-Représenter, générer, résoudre et afficher des labyrinthes parfaits
-(connexes et sans cycle) à partir d'un format JSON de notre conception,
-F1, plus compact que le format natif FN fourni en TP8.
-F1 permet aussi de stocker la solution du labyrinthe.
+## 2. Ce que je vais développer
+- Programme `solveur` : lit un F1.json, calcule le chemin de l'entrée à la
+  sortie, écrit F1_avec_corrige.json
+- Plusieurs algorithmes de résolution (par exemple parcours en profondeur,
+  parcours en largeur, A*)
+- Programme `afficheur` : génère un PNG du labyrinthe et de la solution
 
-## Organisation du dépôt
-| Branche  | Responsable | Contenu |
-|----------|-------------|---------|
-| `main`   | équipe      | Ce README et la version finale intégrée |
-| `rayane` | Rayane      | Format F1, encodage mémoire, adaptateurs FN ↔ F1 |
-| `alice`  | Alice       | Générateur de labyrinthes et métriques |
-| `eliott` | Eliott      | Solveur et affichage PNG |
+## 3. Entrées et sorties
+- `python solveur.py entree_F1.json sortie_F1_avec_corrige.json`
+- `python afficheur.py entree_F1_avec_corrige.json image.png`
 
-Chaque branche contient un README qui détaille le cahier des charges
-de son auteur.
+## 4. Algorithmes et choix techniques
+- Parcours de graphe avec file ou pile selon l'algorithme
+- Le parcours en largeur donne le plus court chemin (graphe non pondéré)
+- Dessin des murs et du chemin en PNG
+- Langage : Python, bibliothèque d'images Matplotlib ou PIL
 
-## Chaîne de traitement
-1. Génération : `generateur` produit un labyrinthe F1.json
-2. Adaptation : `fn2f1` et `f12fn` convertissent entre FN et F1
-3. Résolution : `solveur` lit F1.json et écrit F1_avec_corrige.json
-4. Affichage : `afficheur` produit une image PNG du labyrinthe et de sa solution
+## 5. Dépendances avec les autres branches
+- J'attends de Rayane : la bibliothèque de lecture F1
+- J'attends d'Alice : des labyrinthes de test
+- Fixtures : je dessine à la main quelques labyrinthes F1 en attendant
 
-## Compilation et utilisation
-(à compléter quand le code sera prêt)
+## 6. Critères de qualité visés
+- Temps de résolution sur de grands labyrinthes
+- Qualité du résultat (le chemin trouvé est-il le plus court ?)
+- Temps de production de l'image
 
-    make
-    ./generateur W H algo sortie_F1.json
-    ./solveur sortie_F1.json sortie_F1_avec_corrige.json
-    ./afficheur sortie_F1_avec_corrige.json image.png
-
-## Format F1
-Voir `FORMAT_F1.md` (spécification écrite par Rayane).
-
-## Résultats et mesures
-(à compléter : taille des fichiers F1 par rapport à FN, temps de
-génération, temps de résolution, temps d'affichage)
-
-## Calendrier
-- Avant le 25/12 : travail individuel et slide d'architecture (PDF)
-  poussés sur chaque branche
-- Avant le vendredi 8 janvier à 20h : code final, rapport et présentation
-
-## Ressources
-- https://ilay.org/yann/articles/maze/
-- https://fr.wikipedia.org/wiki/R%C3%A9solution_de_labyrinthe
+## 7. Planning
+- Avant le 25/12 : solveur fonctionnel, affichage de base, slide d'architecture (PDF)
+- Avant le 08/01 : algorithmes supplémentaires, mesures pour le rapport
