@@ -27,7 +27,7 @@ labyrinthe produit.
   passages = arêtes)
 - Structure union-find pour Kruskal, tableau de cellules visitées pour
   les parcours
-- Langage : C
+- Langage : Python
 
 ## 5. Dépendances avec les autres branches
 - J'attends de Rayane : la bibliothèque d'écriture F1
