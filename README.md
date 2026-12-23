@@ -1,4 +1,4 @@
-# NOM_DU_PROJET – Branche `eliott`
+# Fil rouge Labyrinthes – Branche `eliott`
 
 **Auteur :** Eliott  
 **Équipe :** Rayane, Alice, Eliott  
@@ -29,7 +29,7 @@ solution.
 ## 5. Dépendances avec les autres branches
 - J'attends de Rayane : la bibliothèque de lecture F1
 - J'attends d'Alice : des labyrinthes de test
-- Fixtures : je dessine à la main quelques labyrinthes F1 en attendant
+- Fixtures : je génère des labyrinthes de test (`fixtures.py`) en attendant
 
 ## 6. Critères de qualité visés
 - Temps de résolution sur de grands labyrinthes
